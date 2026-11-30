@@ -4,3 +4,4 @@ test-results/
 *.log
 REVIEW_REQUEST.md
 review_prompt.txt
+evidence/
