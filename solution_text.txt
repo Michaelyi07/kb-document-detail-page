@@ -1,0 +1,76 @@
+KNOWLEDGE DOCUMENT DETAIL PAGE — React / TypeScript / TDesign
+
+Public repo (anonymously retrievable): https://github.com/Michaelyi07/kb-document-detail-page
+Delivery commit: @HEAD7@ (full SHA @HEAD@)
+All data is fictional; no real person, organization or customer name appears.
+
+=== DELIVERABLES (every file below is in the repository) ===
+- src/MetadataForm.tsx — metadata form with controlled visibility confirmation dialog
+- src/VersionHistory.tsx — version table with download links and re-ingest
+- src/SlicePreview.tsx — chunk preview with breadcrumb, OCR highlight, in-slice search
+- src/ReviewBar.tsx — review actions (确认 / 需更新 / 下线) with mandatory offline reason
+- src/mock.ts — fictional fixtures + affectedSliceCount pure function + OCR threshold
+- src/mockApi.ts — stubbed API with README swap points
+- src/types.ts, src/styles.css — types and .ocr-low-conf highlight class
+- demo/demo_main.tsx — standalone demo of the real components
+- tests/detail.test.tsx — 10 Vitest component tests
+- perf/shots.spec.ts, perf/playwright.config.ts — 4 real-Chromium screenshot/assertion tests
+- screenshots/metadata.png, scope_confirm.png, version_history.png, chunk_preview.png, review_confirm.png — real captures
+- README.md (run/test instructions, swap points), VERIFICATION.md (real output and AC mapping)
+
+=== IMPLEMENTATION ===
+Page /kb/admin/documents/:id, four zones.
+
+Metadata form: owner, visibility scope, effective date, expiry date, review cycle. Changing the scope does NOT mutate the form; it sets `pendingScope` and opens a controlled TDesign Dialog showing the number of affected slices, computed as the symmetric difference between the old and new scope's visible slice sets (both lost and gained visibility count). Cancel clears `pendingScope` and submits nothing; confirm writes the form and issues the PATCH.
+
+Version history: version number, uploader, time, chunk count, ingestion status, per-row original-file download link; 重新入库 calls the stub and flips the status to processing.
+
+Chunk preview: heading_path breadcrumb, page, character count, body; each OCR line carries `confidence`; lines below `VITE_OCR_LOW_CONF` (default 0.75) render with the `.ocr-low-conf` class (background #fff3cd). In-slice search filters chunks, shows the hit count, highlights occurrences with a regex-escaped case-insensitive match, and renders an empty state.
+
+Review actions: 确认 / 需更新 / 下线; for 下线 the submit button is disabled until `reason.trim()` is non-empty, so the submission cannot happen; confirm dialog shows the reason; the review result is displayed after submission.
+
+APIs are mocked first (README lists every swap point). Config env-only; no overseas SDK.
+
+=== ACCEPTANCE CRITERIA — verbatim → implementation + test + screenshot ===
+AC1 "修改可见范围时出现二次确认弹窗并显示受影响切片数（截图）"
+  → `src/MetadataForm.tsx`, `affectedSliceCount`; Vitest AC1 tests assert dialog visible, affected-count text 6, cancel leaves form unchanged and no PATCH, confirm calls PATCH once; pure-function tests assert 6/2/4/0. Playwright test 1 asserts the dialog and count in a real browser. Evidence: `screenshots/metadata.png` and `screenshots/scope_confirm.png`. PASSED.
+
+AC2 "OCR 低置信度行在截图中标黄"
+  → `src/SlicePreview.tsx` + `.ocr-low-conf` CSS. Vitest AC2 test asserts exactly 2 low-confidence lines (s1-1 conf 0.60, s3-1 conf 0.71; boundary 0.75 is not low). Playwright test 3 asserts `toHaveCSS('background-color', 'rgb(255, 243, 205)')` on the real marks. Evidence: `screenshots/chunk_preview.png`. PASSED.
+
+AC3 "下线未填原因时无法提交（测试）"
+  → `src/ReviewBar.tsx` `canSubmit = status !== 'offline' || reason.trim().length > 0` gates the submit button's disabled state. Vitest AC3 test asserts disabled while the reason is blank and enabled after typing; Playwright test 4 asserts class `t-is-disabled` before and a confirmation dialog showing `下线原因：内容已过期，需下线` after. Evidence: `screenshots/review_confirm.png`. PASSED.
+
+=== VERIFICATION (real run, not expected output) ===
+Environment: Windows (win32); Node v22.22.2; npm 10.9.7; react 18.3.1; tdesign-react 1.18.6; vite 6.4.3; vitest 3.2.7; @playwright/test 1.63.0; Playwright bundled Chromium (chromium-1243), headless.
+
+Commands (real): `npm run typecheck`, `npm test`, `npm run build`, `npm run shots`.
+
+Typecheck: `tsc --noEmit` exit 0 with no diagnostics.
+
+Vitest output:
+ ✓ tests/detail.test.tsx (10 tests) 1105ms
+   ✓ AC1 — visibility change confirm dialog > changing scope opens dialog with affected count; cancel changes nothing  746ms
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  10:44:28
+   Duration  42.73s (transform 10.44s, setup 603ms, collect 36.44s, tests 1.11s, environment 3.53s, prepare 306ms)
+
+Build output:
+ vite v6.4.3 building for production...
+ ✓ 3902 modules transformed.
+ dist/index.html 0.43 kB; dist/assets/index-Ba--m-Kd.css 185.98 kB; dist/assets/index-CmYj6x1r.js 490.45 kB
+ ✓ built in 56.93s
+
+Playwright output:
+ Running 4 tests using 1 worker
+ [1/4] metadata form + visibility confirm dialog with affected count
+ [2/4] version history with download links
+ [3/4] chunk preview: OCR low-confidence lines highlighted yellow
+ [4/4] review dialog: offline requires reason (submit disabled)
+   4 passed (11.9s)
+
+VERIFICATION.md in the repo contains the full environment table and the same verbatim outputs.
+
+=== SCOPE / BOUNDARIES ===
+Included: page code (four zones), mock data and mock API, screenshots (metadata, version history, chunk preview, review dialog), Vitest tests, Playwright screenshot scenarios, README and verification record. Excluded: backend document/chunk APIs (mocked), ingestion pipeline internals, other KB admin pages. One revision covers form fields, dialog copy and action behavior within this order.
